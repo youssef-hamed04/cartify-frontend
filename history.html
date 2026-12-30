@@ -180,7 +180,7 @@
       const sl = statusLabel[order.status] || { text: '● ' + order.status, cls: 'order-progress' };
       const date = new Date(order.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
       const total = `$${order.totalPrice?.toFixed(2) || '0.00'}`;
-      const firstImg = order.products?.[0]?.imageUrl || './img/studioWirelss+Background.png';
+      const firstImg = order.products?.[0]?.imageUrl || './img/studioWirelss%2BBackground.png';
       const itemNames = (order.products || []).map(p => p.name).join(', ') || '—';
       const isCancelled = order.status === 'cancelled' || order.status === 'refunded';
       const isDelivered = order.status === 'delivered';
@@ -188,7 +188,7 @@
       return `
           <div class="order-card ${isCancelled ? 'muted-card' : ''}" data-status="${order.status === 'placed' || order.status === 'confirmed' || order.status === 'shipping' ? 'progress' : order.status}">
             <img src="${firstImg}" alt="${order.products?.[0]?.name || 'Order'}"
-                 onerror="this.src='./img/studioWirelss+Background.png'"
+                 onerror="this.src='./img/studioWirelss%2BBackground.png'"
                  style="width:180px;height:180px;object-fit:cover;border-radius:16px;" />
             <div class="order-info">
               <div class="info-status">
