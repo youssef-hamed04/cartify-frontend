@@ -140,109 +140,130 @@
     <script src="./Js/mdb.umd.min.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script type="module" src="./Js/main.js"></script>
-    <script>
-    const RETURN_BOXES = [
-      { id:1, name:"Cartify Box — Downtown SF", address:"Market St & 5th St, San Francisco, CA", lat:37.7836, lng:-122.4088, status:"available", hours:"24/7" },
-      { id:2, name:"Cartify Box — Union Square", address:"Post St & Powell St, San Francisco, CA", lat:37.7881, lng:-122.4075, status:"available", hours:"24/7" },
-      { id:3, name:"Cartify Box — SoMa Hub", address:"3rd St & Howard St, San Francisco, CA", lat:37.7823, lng:-122.3974, status:"busy", hours:"24/7" },
-      { id:4, name:"Cartify Box — Mission District", address:"Valencia St & 16th St, San Francisco, CA", lat:37.7648, lng:-122.4215, status:"available", hours:"24/7" },
-      { id:5, name:"Cartify Box — Castro", address:"Castro St & Market St, San Francisco, CA", lat:37.7609, lng:-122.4350, status:"available", hours:"24/7" },
-      { id:6, name:"Cartify Box — Haight", address:"Haight St & Masonic Ave, San Francisco, CA", lat:37.7699, lng:-122.4461, status:"maintenance", hours:"Back soon" },
-      { id:7, name:"Cartify Box — Tenderloin", address:"Turk St & Hyde St, San Francisco, CA", lat:37.7829, lng:-122.4163, status:"available", hours:"24/7" },
-      { id:8, name:"Cartify Box — SOMA South", address:"Brannan St & 4th St, San Francisco, CA", lat:37.7779, lng:-122.3978, status:"available", hours:"24/7" },
-      { id:9, name:"Cartify Box — Embarcadero", address:"Ferry Building, The Embarcadero, SF", lat:37.7955, lng:-122.3937, status:"available", hours:"24/7" },
-      { id:10, name:"Cartify Box — Nob Hill", address:"California St & Powell St, San Francisco, CA", lat:37.7921, lng:-122.4104, status:"busy", hours:"24/7" },
-    ];
+    <script type="module">
+    import { lockersAPI } from './Js/api.js';
+
+    // Same source as the mobile app: the SmartBox lockers stored on the server.
+    let boxes = [];
+    const markers = new Map();
 
     const statusColor = { available:"#22c55e", busy:"#f97316", maintenance:"#94a3b8" };
     const statusLabel = { available:"Available", busy:"Busy", maintenance:"Maintenance" };
 
-    const map = L.map('map', { center: [37.7836, -122.4088], zoom: 14 });
+    const listEl = document.getElementById('sidebar-list');
+    const countEl = document.getElementById('sidebar-count');
+    const searchInput = document.getElementById('map-search-input');
+
+    const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    const colorOf = (box) => statusColor[box.status] || statusColor.maintenance;
+    const labelOf = (box) => statusLabel[box.status] || statusLabel.maintenance;
+
+    // Cairo until the lockers load
+    const map = L.map('map', { center: [30.0444, 31.2357], zoom: 12 });
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       maxZoom: 19
     }).addTo(map);
 
-    function makeIcon(status) {
+    function makeIcon(box) {
       return L.divIcon({
         className: '',
-        html: `<div style="background:${statusColor[status]};width:18px;height:18px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.25);"></div>`,
+        html: `<div style="background:${colorOf(box)};width:18px;height:18px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.25);"></div>`,
         iconSize: [18, 18], iconAnchor: [9, 9]
       });
     }
 
-    const markers = {};
-    RETURN_BOXES.forEach(box => {
-      const marker = L.marker([box.lat, box.lng], { icon: makeIcon(box.status) })
+    function addMarker(box) {
+      const marker = L.marker([box.location.lat, box.location.lng], { icon: makeIcon(box), title: box.name, alt: box.name })
         .addTo(map)
         .bindPopup(`<div style="font-family:'Space Grotesk',sans-serif;min-width:180px">
-          <strong style="font-size:0.9rem">${box.name}</strong><br>
-          <span style="font-size:0.78rem;color:#64748b">${box.address}</span><br>
-          <span style="display:inline-block;margin-top:6px;padding:2px 10px;border-radius:99px;background:${statusColor[box.status]};color:#fff;font-size:0.7rem;font-weight:700;">${statusLabel[box.status]}</span>
-          <span style="font-size:0.75rem;color:#64748b;margin-left:8px"><i class='fa-regular fa-clock'></i> ${box.hours}</span>
+          <strong style="font-size:0.9rem">Cartify Box — ${esc(box.name)}</strong><br>
+          <span style="font-size:0.78rem;color:#64748b">${esc(box.address)}</span><br>
+          <span style="display:inline-block;margin-top:6px;padding:2px 10px;border-radius:99px;background:${colorOf(box)};color:#fff;font-size:0.7rem;font-weight:700;">${labelOf(box)}</span>
+          <span style="font-size:0.75rem;color:#64748b;margin-left:8px"><i class='fa-regular fa-clock'></i> ${esc(box.hours)}</span>
           <br><a href="./returns.html" style="display:inline-block;margin-top:8px;font-size:0.78rem;font-weight:700;color:#02067e;text-decoration:none;">Start a Return →</a>
         </div>`, { maxWidth: 260 });
-      markers[box.id] = marker;
-    });
+      markers.set(box._id, marker);
+    }
 
-    function renderSidebar(boxes) {
-      const list = document.getElementById('sidebar-list');
-      const count = document.getElementById('sidebar-count');
-      count.textContent = `${boxes.length} location${boxes.length !== 1 ? 's' : ''} found`;
-      list.innerHTML = boxes.map(box => `
-        <div class="sidebar-item" data-id="${box.id}" onclick="focusBox(${box.id})">
-          <div class="sidebar-item-dot" style="background:${statusColor[box.status]}"></div>
+    function fitTo(list) {
+      if (!list.length) return;
+      map.fitBounds(L.latLngBounds(list.map((b) => [b.location.lat, b.location.lng])), { padding: [40, 40], maxZoom: 15 });
+    }
+
+    function renderSidebar(list) {
+      countEl.textContent = `${list.length} location${list.length !== 1 ? 's' : ''} found`;
+      listEl.innerHTML = list.map((box) => `
+        <div class="sidebar-item" data-id="${esc(box._id)}">
+          <div class="sidebar-item-dot" style="background:${colorOf(box)}"></div>
           <div class="sidebar-item-info">
-            <div class="sidebar-item-name">${box.name.replace('Cartify Box — ','')}</div>
-            <div class="sidebar-item-address">${box.address}</div>
-            <div class="sidebar-item-status" style="color:${statusColor[box.status]}">${statusLabel[box.status]} · ${box.hours}</div>
+            <div class="sidebar-item-name">${esc(box.name)}</div>
+            <div class="sidebar-item-address">${esc(box.address)}</div>
+            <div class="sidebar-item-status" style="color:${colorOf(box)}">${labelOf(box)} · ${esc(box.hours)}</div>
           </div>
           <i class="fa-solid fa-chevron-right sidebar-item-arrow"></i>
         </div>
-      `).join('');
+      `).join('') || '<div class="text-center py-4 text-muted">No return boxes match your search.</div>';
     }
 
     function focusBox(id) {
-      const box = RETURN_BOXES.find(b => b.id === id);
+      const box = boxes.find((b) => b._id === id);
       if (!box) return;
-      map.flyTo([box.lat, box.lng], 16, { duration: 0.8 });
-      setTimeout(() => markers[id].openPopup(), 900);
-      document.querySelectorAll('.sidebar-item').forEach(el => el.classList.remove('active'));
-      const activeEl = document.querySelector(`.sidebar-item[data-id="${id}"]`);
-      if (activeEl) { activeEl.classList.add('active'); activeEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+      map.flyTo([box.location.lat, box.location.lng], 16, { duration: 0.8 });
+      setTimeout(() => markers.get(id).openPopup(), 900);
+      listEl.querySelectorAll('.sidebar-item').forEach((el) => {
+        const active = el.dataset.id === id;
+        el.classList.toggle('active', active);
+        if (active) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
     }
 
-    window.focusBox = focusBox;
-    renderSidebar(RETURN_BOXES);
+    async function loadBoxes() {
+      countEl.textContent = 'Loading locations...';
+      listEl.innerHTML = '<div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm me-2"></div>Loading boxes...</div>';
+      try {
+        const { lockers } = await lockersAPI.getAll();
+        boxes = lockers;
+      } catch {
+        countEl.textContent = 'Locations unavailable';
+        listEl.innerHTML = '<div class="text-center py-4 text-muted">Could not load the return boxes.<br><button type="button" class="locate-me-btn mt-3" id="retry-btn">Try again</button></div>';
+        document.getElementById('retry-btn').addEventListener('click', loadBoxes);
+        return;
+      }
+      boxes.forEach(addMarker);
+      renderSidebar(boxes);
+      fitTo(boxes);
+    }
+
+    listEl.addEventListener('click', (e) => {
+      const item = e.target.closest('.sidebar-item');
+      if (item) focusBox(item.dataset.id);
+    });
 
     document.getElementById('locate-me-btn').addEventListener('click', () => {
       if (!navigator.geolocation) return;
-      navigator.geolocation.getCurrentPosition(pos => {
-        const { latitude: lat, longitude: lng } = pos.coords;
-        map.flyTo([lat, lng], 15);
-        L.circle([lat, lng], { radius: 300, color: '#02067e', fillOpacity: 0.1 }).addTo(map);
-        const sorted = [...RETURN_BOXES].sort((a, b) => {
-          const d = (bx) => Math.hypot(bx.lat - lat, bx.lng - lng);
-          return d(a) - d(b);
-        });
-        renderSidebar(sorted);
+      navigator.geolocation.getCurrentPosition((pos) => {
+        const me = [pos.coords.latitude, pos.coords.longitude];
+        map.flyTo(me, 15);
+        L.circle(me, { radius: 300, color: '#02067e', fillOpacity: 0.1 }).addTo(map);
+        const distance = (b) => map.distance(me, [b.location.lat, b.location.lng]);
+        if (boxes.length) renderSidebar([...boxes].sort((a, b) => distance(a) - distance(b)));
       }, () => alert('Location access denied.'));
     });
 
     document.getElementById('map-search-btn').addEventListener('click', () => {
-      const q = document.getElementById('map-search-input').value.trim().toLowerCase();
-      if (!q) { renderSidebar(RETURN_BOXES); return; }
-      const filtered = RETURN_BOXES.filter(b => b.name.toLowerCase().includes(q) || b.address.toLowerCase().includes(q));
-      renderSidebar(filtered);
-      if (filtered.length === 1) focusBox(filtered[0].id);
-      else if (filtered.length > 1) {
-        const bounds = L.latLngBounds(filtered.map(b => [b.lat, b.lng]));
-        map.fitBounds(bounds, { padding: [40, 40] });
-      }
+      if (!boxes.length) return;
+      const q = searchInput.value.trim().toLowerCase();
+      const found = boxes.filter((b) => `${b.name} ${b.address} ${b.city ?? ''}`.toLowerCase().includes(q));
+      renderSidebar(found);
+      if (q && found.length === 1) focusBox(found[0]._id);
+      else fitTo(found);
     });
-    document.getElementById('map-search-input').addEventListener('keydown', e => {
+    searchInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') document.getElementById('map-search-btn').click();
     });
+
+    loadBoxes();
     </script>
   </body>
 </html>

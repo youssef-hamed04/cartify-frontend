@@ -99,6 +99,11 @@ export const returnsAPI = {
   getById: (id) => apiFetch(`/returns/${id}`),
 };
 
+// ─── SmartBox lockers ─────────────────────────────────────────────────────────
+export const lockersAPI = {
+  getAll: () => apiFetch('/lockers'),
+};
+
 // ─── Reviews ──────────────────────────────────────────────────────────────────
 export const reviewsAPI = {
   create: (data) => apiFetch('/reviews', { method: 'POST', body: data }),
